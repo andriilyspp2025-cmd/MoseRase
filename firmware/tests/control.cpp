@@ -21,6 +21,15 @@ int main() {
       }
       assert(a.missing > 0 || race::position[mask] != race::unknown);
     }
+    Controller turns;
+    turns.tightTurns = true;
+    for (int tick = 0; tick < 110; ++tick) turns.step(4, cruise);
+    assert(turns.speed == cruise);
+    auto correction = turns.step(8, cruise);
+    assert(correction.left > correction.right && turns.speed <= 105);
+    assert(correction.left <= 255 && correction.right >= -255);
+    for (int tick = 0; tick < 36; ++tick) turns.step(0, cruise);
+    assert(turns.step(0, cruise).lost);
     Controller probe;
     probe.narrow = true;
     probe.step(4, cruise);

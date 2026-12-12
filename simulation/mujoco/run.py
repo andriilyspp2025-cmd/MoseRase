@@ -20,7 +20,7 @@ def stripe(x, bend):
     return bend * (1 - cos(phase)), bend * 2*pi/1.4 * sin(phase)
 
 
-def run(controller, case, pwm, narrow, trace):
+def run(controller, case, pwm, narrow, trace, tight=False):
     wall = case.startswith("wall")
     xml = (ROOT / "robot.xml").read_text()
     if wall:
@@ -28,7 +28,7 @@ def run(controller, case, pwm, narrow, trace):
     model = mj.MjModel.from_xml_string(xml)
     data = mj.MjData(model)
     mj.mj_forward(model, data)
-    controller.resetController(narrow)
+    controller.resetController(narrow, tight)
     left, right = ct.c_int(), ct.c_int()
     bend = .07 if case in ("bend", "stuck_center", "narrow_bend", "slip_LF", "slip_left") else 0
     width = .016 if case == "narrow_bend" else .025
@@ -113,6 +113,17 @@ def main():
         writer, trace = csv.writer(out, lineterminator="\n"), csv.writer(details, lineterminator="\n")
         writer.writerow("case,pwm,narrow,result,end_s,peak_mm,LF_slip_peak_m_s,impact_s,stop_s,powered_after_hit_ms,end_x_m".split(","))
         trace.writerow("case,t_s,x_m,y_m,BFD_mask,left,right,speed_m_s,LF_slip_m_s,hit".split(","))
+        with (ROOT/"stock.csv").open("w") as stock:
+            comparison = csv.writer(stock, lineterminator="\n")
+            comparison.writerow("case,pwm,turns,result,end_s,peak_mm,LF_slip_peak_m_s,impact_s,stop_s,powered_after_hit_ms,end_x_m".split(","))
+            for case in SCENARIOS:
+                if case == "wall_switch":
+                    continue
+                for pwm in (108, 153, 202):
+                    for tight in (False, True):
+                        row = run(controller, case, pwm, False, None, tight)
+                        row[2] = int(tight)
+                        comparison.writerow(row)
         for case in SCENARIOS:
             for pwm in (108, 153, 202):
                 for narrow in (False, True):

@@ -31,6 +31,7 @@ constexpr int8_t position[32] = {
 
 struct Controller {
   bool narrow = false;
+  bool tightTurns = false;
   float previous = 0, derivative = 0;
   int speed = 0, direction = 0, missing = 0, straightMs = 0;
   Command last = {0, 0, false};
@@ -69,11 +70,13 @@ struct Controller {
     float slope = (error - previous) * 1000 / elapsed;
     derivative += (elapsed / (18.0f + elapsed)) * (slope - derivative);
     previous = error;
-    int turn = int(roundf(kp * error + kd * derivative));
+    float gain = tightTurns ? 72.0f : kp;
+    int turn = int(roundf(gain * error + kd * derivative));
     if (turn > 140) turn = 140;
     if (turn < -140) turn = -140;
 
     int target = cruise - int((cruise - corner) * fabsf(error) / 2);
+    if (tightTurns && offset && target > 105) target = 105;
     // Keep differential steering authority when the outer wheel reaches full PWM.
     int headroom = 255 - int(fabsf(turn));
     if (target > headroom) target = headroom;
