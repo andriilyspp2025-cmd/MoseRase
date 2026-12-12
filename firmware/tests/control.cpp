@@ -21,6 +21,16 @@ int main() {
       }
       assert(a.missing > 0 || race::position[mask] != race::unknown);
     }
+    Controller probe;
+    probe.narrow = true;
+    probe.step(4, cruise);
+    assert(probe.step(0, cruise, 35).left == 2);
+    auto first = probe.step(0, cruise, 35);
+    auto second = probe.step(0, cruise, 5);
+    assert(first.left == second.right && first.right == second.left);
+    assert(probe.step(31, cruise).left == 0);
+    for (int i = 0; i < 19; ++i) assert(!probe.step(0, cruise).lost);
+    assert(probe.step(0, cruise).lost);
     Controller c;
     for (int tick = 0; tick < 110; ++tick) c.step(4, cruise);
     for (int mask : {0, 20, 17, 31, 15}) {

@@ -4,7 +4,7 @@
 
 ## Основна модель · чотири GA12-N20
 
-[Прошивка ESP32 для 2 × DRV8833](firmware/README.md) · [Завантажити код ZIP](https://raw.githubusercontent.com/andriilyspp2025-cmd/MoseRase/main/MoseRase-ESP32.zip)
+[Симуляція і результати заїздів](simulation/) · [Прошивка ESP32 для 2 × DRV8833](firmware/README.md) · [Завантажити код ZIP](https://raw.githubusercontent.com/andriilyspp2025-cmd/MoseRase/main/MoseRase-ESP32.zip)
 
 Кожен мотор обертає своє колесо. Для першої збірки з L298 і подальшого переходу на два DRV8833 виберіть раму зі змінною пластиною. Обидві пластини кріпляться двома гвинтами M3.
 

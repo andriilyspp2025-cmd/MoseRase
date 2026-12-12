@@ -20,6 +20,7 @@ uint32_t started, lastTick, lastPrint, changed;
 uint8_t background, candidate, seen, previousMask, stableBits;
 bool ready, monitor, pressed, lastRaw, buttonReleased;
 int profile = 0;
+bool narrowLine = false;
 
 void pwm(int i, int value) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -57,6 +58,7 @@ void startRun(uint8_t mask, uint32_t now) {
     return;
   }
   control = race::Controller{};
+  control.narrow = narrowLine;
   state = RUN;
   started = now;
   Serial.println("RUN");
@@ -70,6 +72,10 @@ void handleCommand(char c, uint8_t raw, uint32_t now) {
   }
   if (state != IDLE || pressed) return;
   if (c == 'g') startRun(raw ^ background, now);
+  if (c == 'n') {
+    narrowLine = !narrowLine;
+    Serial.println(narrowLine ? "Narrow ON" : "Narrow OFF");
+  }
   if (c == 'm') monitor = !monitor;
   if (c == 'c') {
     state = BACKGROUND;
@@ -110,7 +116,7 @@ void setup() {
   background = prefs.getUChar("bg", 255);
   ready = background <= 31;
   Serial.println(ready ? "Ready" : "Calibrate with c");
-  Serial.println("m monitor | c calibrate | 1-4 wheels | a/b/f speed | g go | s stop");
+  Serial.println("m monitor | n narrow | c calibrate | 1-4 wheels | a/b/f speed | g go | s stop");
 }
 
 void loop() {

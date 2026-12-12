@@ -30,6 +30,7 @@ constexpr int8_t position[32] = {
 };
 
 struct Controller {
+  bool narrow = false;
   float previous = 0, derivative = 0;
   int speed = 0, direction = 0, missing = 0, straightMs = 0;
   Command last = {0, 0, false};
@@ -44,6 +45,12 @@ struct Controller {
       derivative = 0;
       speed = speed < 65 ? speed : 65;
       if (missing <= 35) return {speed, speed, false};
+      if (narrow && !mask) {
+        // A narrow stripe may pass between sensors. Probe both sides.
+        int side = direction ? direction : 1;
+        if (missing > 70) side = -side;
+        return {75 + side * 110, 75 - side * 110, false};
+      }
       if (mask || !direction) return {0, 0, false};
       return {direction * 63, -direction * 63, false};
     }
