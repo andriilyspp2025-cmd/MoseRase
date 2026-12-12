@@ -9,6 +9,9 @@ constexpr int polarity[] = {1, 1, -1, -1};
 constexpr int trimPercent[] = {100, 100, 100, 100};
 constexpr uint8_t sensors[] = {32, 33, 34, 35, 39};
 constexpr int button = 13;
+// Normally closed bumper between GPIO27 and GND. Enable only after installation.
+constexpr bool useBumper = false;
+constexpr int bumperPin = 27;
 constexpr int frequency = 20000;
 constexpr int profiles[] = {108, 153, 202};
 
@@ -52,7 +55,12 @@ void showBits(uint8_t bits) {
   for (int i = 0; i < 5; ++i) Serial.print((bits >> i) & 1);
 }
 
+bool bumperOpen() {
+  return useBumper && digitalRead(bumperPin) == HIGH;
+}
+
 void startRun(uint8_t mask, uint32_t now) {
+  if (bumperOpen()) return;
   if (!ready || !race::centered(mask)) {
     Serial.println("Calibrate and center BFD first");
     return;
@@ -83,7 +91,7 @@ void handleCommand(char c, uint8_t raw, uint32_t now) {
     candidate = raw;
     Serial.println("Hold still on background");
   }
-  if (c >= '1' && c <= '4') {
+  if (c >= '1' && c <= '4' && !bumperOpen()) {
     state = TEST;
     started = now;
     motor(c - '1', 90);
@@ -96,6 +104,7 @@ void handleCommand(char c, uint8_t raw, uint32_t now) {
 void setup() {
   Serial.begin(115200);
   pinMode(button, INPUT_PULLUP);
+  if (useBumper) pinMode(bumperPin, INPUT_PULLUP);
   for (int pin : sensors) pinMode(pin, INPUT);
   for (int i = 0; i < 8; ++i) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -123,6 +132,13 @@ void loop() {
   uint32_t now = millis();
   uint32_t elapsed = now - lastTick;
   if (elapsed < race::tickMs) { delay(1); return; }
+  if ((state == RUN || state == TEST) && bumperOpen()) {
+    stopAll();
+    Serial.println("Bumper open");
+    buttonReleased = false;
+    lastTick = now;
+    return;
+  }
   if (state == RUN && elapsed > 50) {
     stopAll();
     Serial.println("Control timeout");
