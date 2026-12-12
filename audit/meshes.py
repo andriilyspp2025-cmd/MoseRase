@@ -73,7 +73,7 @@ def check(job):
                        stderr=subprocess.PIPE)
         rebuilt, new_volume, new_count = mesh(out)
     return [path, count, *np.ptp(points, axis=0).round(3), round(volume, 5),
-            np.array_equal(points, rebuilt), count == new_count, round(new_volume-volume, 7)]
+            np.array_equal(points, rebuilt), count == new_count, round(new_volume-volume, 7) or 0.0]
 
 
 if __name__ == "__main__":

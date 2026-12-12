@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlparse
 
 def links(names, read):
     checked = set()
+    missing = []
     for name in names:
         if not name.endswith(".md"):
             continue
@@ -19,7 +20,8 @@ def links(names, read):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path)))
             checked.add((name, target))
             if target not in names and not any(p.startswith(target + "/") for p in names):
-                print("  missing:", name, target)
+                missing.append((name, target))
+    assert not missing, missing
     print("  distinct local link pairs:", len(checked))
 
 
