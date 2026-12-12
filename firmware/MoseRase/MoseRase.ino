@@ -115,8 +115,12 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  if (now - lastTick < race::tickMs) { delay(1); return; }
-  if (state == RUN && now - lastTick > 50) stopAll();
+  uint32_t elapsed = now - lastTick;
+  if (elapsed < race::tickMs) { delay(1); return; }
+  if (state == RUN && elapsed > 50) {
+    stopAll();
+    Serial.println("Control timeout");
+  }
   lastTick = now;
   uint8_t raw = readSensors();
   bool down = digitalRead(button) == LOW;
@@ -129,7 +133,7 @@ void loop() {
     }
     pressed = down;
   }
-  while (Serial.available()) handleCommand(Serial.read(), raw, now);
+  if (Serial.available()) handleCommand(Serial.read(), raw, now);
 
   if (state == BACKGROUND) {
     if (raw != candidate) {
@@ -161,7 +165,8 @@ void loop() {
   } else if (state == TEST && now - started >= 350) {
     stopAll();
   } else if (state == RUN) {
-    race::Command cmd = control.step(raw ^ background, profiles[profile]);
+    race::Command cmd = control.step(raw ^ background, profiles[profile],
+                                     now == started ? race::tickMs : elapsed);
     if (cmd.lost || now - started >= 300000UL) {
       stopAll();
       Serial.println(cmd.lost ? "Line lost" : "Time limit");

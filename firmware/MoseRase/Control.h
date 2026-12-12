@@ -19,41 +19,62 @@ inline bool centered(uint8_t mask) {
   return mask == 4 || mask == 6 || mask == 12 || mask == 14;
 }
 
+// Position in half-sensor steps, indexed by the five-bit BFD mask.
+// Reject separated hits and broad markings instead of steering to their mean.
+constexpr int8_t unknown = 9;
+constexpr int8_t position[32] = {
+  unknown, -4, -2, -3, 0, unknown, -1, -2,
+  2, unknown, unknown, unknown, 1, unknown, 0, unknown,
+  4, unknown, unknown, unknown, unknown, unknown, unknown, unknown,
+  3, unknown, unknown, unknown, 2, unknown, unknown, unknown
+};
+
 struct Controller {
   float previous = 0, derivative = 0;
-  int speed = 0, direction = 0, missing = 0;
+  int speed = 0, direction = 0, missing = 0, straightMs = 0;
+  Command last = {0, 0, false};
 
-  Command step(uint8_t mask, int cruise) {
-    if (!mask || mask == 31) {
-      missing += tickMs;
-      derivative = 0;
-      speed = 0;
+  Command step(uint8_t mask, int cruise, int elapsed = tickMs) {
+    int offset = position[mask & 31];
+    if (offset == unknown) {
+      missing += elapsed;
+      straightMs = 0;
       if (missing >= lossMs) return {0, 0, true};
-      // Cross brief gaps and intersections, then coast if direction is unknown.
-      if (missing <= 35) return {65, 65, false};
-      if (mask == 31 || !direction) return {0, 0, false};
+      if (missing <= 10) return last;
+      derivative = 0;
+      speed = speed < 65 ? speed : 65;
+      if (missing <= 35) return {speed, speed, false};
+      if (mask || !direction) return {0, 0, false};
       return {direction * 63, -direction * 63, false};
     }
-    int sum = 0, count = 0;
-    for (int i = 0; i < 5; ++i) {
-      if (mask & (1 << i)) {
-        sum += i - 2;
-        ++count;
-      }
-    }
-    float error = float(sum) / count;
+
+    float error = offset * 0.5f;
     if (missing) previous = error;
     missing = 0;
-    if (error != 0) direction = error > 0 ? 1 : -1;
-    derivative += 0.22f * ((error - previous) * 1000 / tickMs - derivative);
+    if (offset) {
+      direction = offset > 0 ? 1 : -1;
+      straightMs = 0;
+    } else {
+      straightMs += elapsed;
+      if (straightMs >= 100) direction = 0;
+    }
+
+    float slope = (error - previous) * 1000 / elapsed;
+    derivative += (elapsed / (18.0f + elapsed)) * (slope - derivative);
     previous = error;
     int turn = int(roundf(kp * error + kd * derivative));
     if (turn > 140) turn = 140;
     if (turn < -140) turn = -140;
+
     int target = cruise - int((cruise - corner) * fabsf(error) / 2);
-    if (speed < target) speed += 2;
+    // Keep differential steering authority when the outer wheel reaches full PWM.
+    int headroom = 255 - int(fabsf(turn));
+    if (target > headroom) target = headroom;
+    int ramp = straightMs >= 15 && cruise > 108 ? 4 : 2;
+    speed += ramp;
     if (speed > target) speed = target;
-    return {speed + turn, speed - turn, false};
+    last = {speed + turn, speed - turn, false};
+    return last;
   }
 };
 }
