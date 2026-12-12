@@ -1,6 +1,8 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_arduino_version.h>
+#include <atomic>
+#include <esp_timer.h>
 #include "Control.h"
 
 // Left front, left rear, right front, right rear. Swap a sign after bench testing.
@@ -16,12 +18,20 @@ enum State { IDLE, BACKGROUND, SWEEP, TEST, RUN };
 State state = IDLE;
 Preferences prefs;
 race::Controller control;
-uint32_t started, lastTick, lastPrint, changed;
+uint32_t started, lastTick, lastPrint, changed, stoppedAt;
 uint8_t background, candidate, seen, previousMask, stableBits;
-bool ready, monitor, pressed, lastRaw, buttonReleased;
+uint8_t centerMask, centerCount, sweepCount;
+bool ready, monitor, lastRaw, startEdge, released, storeOK;
 int profile = 0;
-bool narrowLine = false;
-bool tightTurns = false;
+bool narrowLine = false, tightTurns = false;
+constexpr int traceCapacity = 512;
+struct Sample { uint32_t ms; int16_t left, right; uint8_t mask; };
+Sample trace[traceCapacity];
+int nextSample, recorded, pending;
+
+std::atomic<bool> armed{false}, expired{false};
+std::atomic<uint32_t> heartbeat{0};
+esp_timer_handle_t guardTimer;
 
 void pwm(int i, int value) {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -31,16 +41,37 @@ void pwm(int i, int value) {
 #endif
 }
 
+void zeroPWM() {
+  for (int i = 0; i < 8; ++i) pwm(i, 0);
+}
+
+// ESP timer task, not an ISR. No logging or flash writes in this callback.
+void guard(void*) {
+  if (!armed.load()) return;
+  const uint32_t last = heartbeat.load();
+  if (uint32_t(millis() - last) > 50 && armed.load()) {
+    expired.store(true);
+    zeroPWM();
+  }
+}
+
 void motor(int i, int duty) {
+  const int limit = state == TEST ? 90 : profiles[profile];
   int value = duty * polarity[i] * trimPercent[i] / 100;
   int active = 2 * i + (value < 0);
   pwm(active ^ 1, 0);
-  pwm(active, min(255, abs(value)));
+  pwm(active, expired.load() ? 0 : min(limit, abs(value)));
+  if (expired.load()) zeroPWM();
 }
 
 void stopAll() {
-  for (int i = 0; i < 4; ++i) motor(i, 0);
+  armed.store(false);
+  zeroPWM();
   state = IDLE;
+  stoppedAt = millis();
+  released = startEdge = false;
+  centerCount = 0;
+  pending = 0;
 }
 
 uint8_t readSensors() {
@@ -53,38 +84,52 @@ void showBits(uint8_t bits) {
   for (int i = 0; i < 5; ++i) Serial.print((bits >> i) & 1);
 }
 
-void startRun(uint8_t mask, uint32_t now) {
-  if (!ready || !race::centered(mask)) {
-    Serial.println("Calibrate and center BFD first");
+void settings() {
+  Serial.print("PWM "); Serial.print(profiles[profile]);
+  Serial.print(tightTurns ? " Turns ON" : " Turns OFF");
+  Serial.println(narrowLine ? " Narrow ON" : " Narrow OFF");
+}
+
+void startRun(uint32_t now) {
+  if (!ready || centerCount < 5) {
+    Serial.println("Calibrate and hold BFD centered first");
     return;
   }
   control = race::Controller{};
   control.narrow = narrowLine;
   control.tightTurns = tightTurns;
-  state = RUN;
-  started = now;
+  nextSample = recorded = 0;
+  settings();
   Serial.println("RUN");
+  started = now;
+  state = RUN;
+  armed.store(true);
 }
 
 void handleCommand(char c, uint8_t raw, uint32_t now) {
-  if (c == 's' || c == ' ') {
-    stopAll();
-    Serial.println("STOP");
-    return;
-  }
-  if (state != IDLE || pressed) return;
-  if (c == 'g') startRun(raw ^ background, now);
+  if (c == 'g') startRun(now);
   if (c == 'p') {
-    tightTurns = !tightTurns;
-    prefs.putBool("turns", tightTurns);
-    Serial.println(tightTurns ? "Turns ON" : "Turns OFF");
+    if (!storeOK || prefs.putBool("turns", !tightTurns) != 1)
+      Serial.println("NVS write failed. Turns unchanged");
+    else tightTurns = !tightTurns;
+    settings();
   }
-  if (c == 'n') {
-    narrowLine = !narrowLine;
-    Serial.println(narrowLine ? "Narrow ON" : "Narrow OFF");
-  }
+  if (c == 'n') { narrowLine = !narrowLine; settings(); }
   if (c == 'm') monitor = !monitor;
+  if (c == 'd') {
+    pending = recorded;
+    monitor = false;
+    Serial.println("ms,mask,left,right");
+  }
   if (c == 'c') {
+    // Invalidate the previous calibration before a sweep, including across reboot.
+    ready = false;
+    centerCount = 0;
+    background = 255;
+    if (!storeOK || prefs.putUChar("bg2", 255) != 1) {
+      Serial.println("NVS error. Calibration blocked");
+      return;
+    }
     state = BACKGROUND;
     started = now;
     candidate = raw;
@@ -93,11 +138,13 @@ void handleCommand(char c, uint8_t raw, uint32_t now) {
   if (c >= '1' && c <= '4') {
     state = TEST;
     started = now;
+    armed.store(true);
     motor(c - '1', 90);
   }
-  if (c >= 'a' && c <= 'b') profile = c - 'a';
-  if (c == 'f') profile = 2;
-  if (c == 'a' || c == 'b' || c == 'f') Serial.println(profiles[profile]);
+  if (c == 'a' || c == 'b' || c == 'f') {
+    profile = c == 'f' ? 2 : c - 'a';
+    settings();
+  }
 }
 
 void setup() {
@@ -119,37 +166,24 @@ void setup() {
     pwm(i, 0);
   }
   stopAll();
-  prefs.begin("moserase", false);
-  background = prefs.getUChar("bg", 255);
-  tightTurns = prefs.getBool("turns", false);
-  Serial.println(tightTurns ? "Turns ON" : "Turns OFF");
+  esp_timer_create_args_t timer{};
+  timer.callback = guard;
+  timer.name = "motor_guard";
+  if (esp_timer_create(&timer, &guardTimer) != ESP_OK ||
+      esp_timer_start_periodic(guardTimer, 10000) != ESP_OK) {
+    Serial.println("Motor guard unavailable");
+    while (true) delay(100);
+  }
+  storeOK = prefs.begin("moserase", false);
+  background = storeOK ? prefs.getUChar("bg2", 255) : 255;
+  tightTurns = storeOK && prefs.getBool("turns", true);
   ready = background <= 31;
+  settings();
   Serial.println(ready ? "Ready" : "Calibrate with c");
-  Serial.println("m monitor | n narrow | p turns | c calibrate | 1-4 wheels | a/b/f speed | g go | s stop");
+  Serial.println("m monitor | d dump | n narrow | p turns | c calibrate | 1-4 wheels | a/b/f speed | g go | s stop");
 }
 
-void loop() {
-  uint32_t now = millis();
-  uint32_t elapsed = now - lastTick;
-  if (elapsed < race::tickMs) { delay(1); return; }
-  if (state == RUN && elapsed > 50) {
-    stopAll();
-    Serial.println("Control timeout");
-  }
-  lastTick = now;
-  uint8_t raw = readSensors();
-  bool down = digitalRead(button) == LOW;
-  if (down != lastRaw) { lastRaw = down; changed = now; }
-  if (now - changed >= 25) {
-    if (!down) buttonReleased = true;
-    if (down && !pressed && buttonReleased) {
-      if (state == IDLE) startRun(raw ^ background, now);
-      else stopAll();
-    }
-    pressed = down;
-  }
-  if (Serial.available()) handleCommand(Serial.read(), raw, now);
-
+void calibrate(uint8_t raw, uint32_t now) {
   if (state == BACKGROUND) {
     if (raw != candidate) {
       stopAll();
@@ -157,46 +191,113 @@ void loop() {
     } else if (now - started >= 500) {
       state = SWEEP;
       started = now;
-      seen = previousMask = stableBits = 0;
-      Serial.println("Sweep line across all sensors for 8 seconds");
+      seen = previousMask = stableBits = sweepCount = 0;
+      Serial.println("Sweep left to right, return to background within 8 s");
     }
-  } else if (state == SWEEP) {
-    uint8_t bits = raw ^ candidate;
-    seen |= bits & previousMask & stableBits;
-    stableBits = previousMask;
-    previousMask = bits;
-    if (now - started >= 8000) {
-      stopAll();
-      if (seen == 31 && prefs.putUChar("bg", candidate) == 1) {
-        ready = true;
-        background = candidate;
-        Serial.println("Saved");
-      } else {
-        Serial.print("Calibration failed. Seen ");
-        showBits(seen);
-        Serial.println();
-      }
+    return;
+  }
+  const uint8_t bits = raw ^ candidate;
+  const uint8_t stable = bits & previousMask & stableBits;
+  stableBits = previousMask;
+  previousMask = bits;
+  // An ordered sweep must activate each channel separately from the next one.
+  if (sweepCount < 5 && race::position[bits] != race::unknown) {
+    uint8_t expected = 1u << sweepCount;
+    if ((stable & expected) && !(bits & ~(seen | expected))) {
+      seen |= expected;
+      ++sweepCount;
     }
+  }
+  if (now - started >= 8000) {
+    stopAll();
+    if (seen == 31 && bits == 0 && storeOK && prefs.putUChar("bg2", candidate) == 1) {
+      ready = true;
+      background = candidate;
+      Serial.println("Saved");
+    } else {
+      Serial.print("Calibration failed. Seen "); showBits(seen); Serial.println();
+    }
+  }
+}
+
+// Read an entire RX batch before allowing motion. Ignore CR/LF from Serial Monitor.
+char serialCommand() {
+  char command = 0;
+  for (int n = 0; n < 256 && Serial.available(); ++n) {
+    char c = Serial.read();
+    if (c == '\r' || c == '\n') continue;
+    if (c == 's' || c == ' ' || command) command = 's';
+    else command = c;
+  }
+  return Serial.available() ? 's' : command;
+}
+
+void loop() {
+  const uint32_t now = millis();
+  const uint32_t elapsed = now - lastTick;
+  if (elapsed < race::tickMs) { delay(1); return; }
+  lastTick = now;
+  heartbeat.store(now);
+  const bool down = digitalRead(button) == LOW;
+  const char c = serialCommand();
+  const bool timeout = expired.exchange(false) || (state != IDLE && elapsed > 50);
+  if (timeout || c == 's' || (down && !lastRaw && state != IDLE)) {
+    stopAll();
+    Serial.println(timeout ? "Control timeout" : "STOP");
+    return;
+  }
+
+  const uint8_t raw = readSensors();
+  const uint8_t mask = ready ? raw ^ background : 0;
+  if (state == IDLE) {
+    if (elapsed > 50 || mask != centerMask || !race::centered(mask)) centerCount = 0;
+    centerMask = mask;
+    if (race::centered(mask) && centerCount < 5) ++centerCount;
+  }
+
+  // Only an edge that began in released IDLE can start a run. A raw press stops
+  // immediately, even if loss or timeout would also stop this tick.
+  if (down != lastRaw) {
+    lastRaw = down;
+    changed = now;
+    startEdge = down && released && state == IDLE && !pending;
+    if (down) released = false;
+  }
+  if (!down && now - changed >= 25 && now - stoppedAt >= 50) released = true;
+  if (state == IDLE && down && startEdge && now - changed >= 25) {
+    startEdge = false;
+    startRun(now);
+  } else if (state == IDLE && !down && released && c && !pending) {
+    handleCommand(c, raw, now);
+  }
+
+  if (state == BACKGROUND || state == SWEEP) {
+    calibrate(raw, now);
   } else if (state == TEST && now - started >= 350) {
     stopAll();
   } else if (state == RUN) {
-    race::Command cmd = control.step(raw ^ background, profiles[profile],
-                                     now == started ? race::tickMs : elapsed);
-    if (cmd.lost || now - started >= 300000UL) {
+    const auto cmd = control.step(mask, profiles[profile], now == started ? race::tickMs : elapsed);
+    bool done = cmd.lost || now - started >= 300000UL;
+    trace[nextSample] = {now-started, int16_t(done ? 0 : cmd.left), int16_t(done ? 0 : cmd.right), mask};
+    nextSample = (nextSample + 1) % traceCapacity;
+    if (recorded < traceCapacity) ++recorded;
+    if (done) {
       stopAll();
       Serial.println(cmd.lost ? "Line lost" : "Time limit");
     } else {
-      motor(0, cmd.left);
-      motor(1, cmd.left);
-      motor(2, cmd.right);
-      motor(3, cmd.right);
+      for (int i = 0; i < 4; ++i) motor(i, i < 2 ? cmd.left : cmd.right);
     }
   }
-  if (monitor && state == IDLE && now - lastPrint >= 150) {
+  if (state != IDLE) return;
+  if (pending) {
+    const auto& row = trace[(nextSample + traceCapacity - pending) % traceCapacity];
+    Serial.print(row.ms); Serial.print(','); Serial.print(int(row.mask)); Serial.print(',');
+    Serial.print(row.left); Serial.print(','); Serial.println(row.right);
+    --pending;
+  } else if (monitor && now - lastPrint >= 150) {
     lastPrint = now;
-    Serial.print("RAW ");
-    showBits(raw);
-    if (ready) { Serial.print(" LINE "); showBits(raw ^ background); }
+    Serial.print("RAW "); showBits(raw);
+    if (ready) { Serial.print(" LINE "); showBits(mask); }
     Serial.println();
   }
 }
