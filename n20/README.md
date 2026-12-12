@@ -2,6 +2,8 @@
 
 [← Каталог моделей](../README.md) · [Завантажити комплект ZIP](https://raw.githubusercontent.com/andriilyspp2025-cmd/MoseRase/main/MoseRase-N20.zip)
 
+[Прошивка ESP32 для 2 × DRV8833](../firmware/README.md) · [Завантажити код ZIP](https://raw.githubusercontent.com/andriilyspp2025-cmd/MoseRase/main/MoseRase-ESP32.zip)
+
 Кожен GA12-N20-500RPM обертає своє колесо. Обидва варіанти мають цільну раму, базу 70 мм, колеса Ø60 × 10 мм, кліренс 7 мм і низьке центральне місце під тримач 2×18650 (43 × 76 мм). Місця праворуч і ліворуч від батарей призначені для ESP32, UBEC 5 В і, за потреби, понижувача живлення моторів. BFD стоїть спереду в поздовжніх пазах із регулюванням ±4 мм.
 
 ![Збірка з чотирма N20 і L298](assembly.png)
