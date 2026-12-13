@@ -151,12 +151,14 @@ module motor_hole(z) {
 module motor_tower() {
     difference() {
         union() {
-            box(tower_t,15,33,motor_inner_x-tower_t/2,motor_hole_y,floor_top-eps,0.8);
+            box(tower_t,15,32.52,motor_inner_x-tower_t/2,motor_hole_y,floor_top-eps,0.8);
             hull() {
                 box(9,15,0.8,motor_inner_x-4.5,motor_hole_y,floor_top-eps,0.8);
                 box(6,15,0.8,motor_inner_x-3,motor_hole_y,19,0.8);
             }
         }
+        // Clear the lower M3 nut from the support gusset.
+        translate([motor_inner_x-tower_t-5,motor_hole_y-4,17.9]) cube([5,8,7]);
         for (dz=[-8.65,8.65]) motor_hole(shaft_z+dz);
     }
 }
@@ -249,6 +251,8 @@ module nose_outline() {
 module nose() {
     linear_extrude(height=nose_t) difference() {
         nose_outline();
+        // Leave the TT towers, nut pockets and FanKit posts outside the nose.
+        for (s=[-1,1]) rr(20,26,1,s*40.3,85.85);
         nose_anchors();
         for (s=[-1,1]) rr(9.6,7.5,1.65,s*37,sensor_y);
         for (sx=[-1,1],sy=[-1,1])

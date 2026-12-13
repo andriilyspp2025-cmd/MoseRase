@@ -64,7 +64,7 @@ front, rear = part("axle-drive","01",7), part("axle-drive","02",7)
 bat, controls = part("axle-drive","03",43), part("axle-drive","04",43)
 rigid, bogie = part("rigid-4wd","chassis",7), part("rigid-4wd","bogie",7)
 coupler = ref("outward(1,10.1,0,30) coupler();")
-servo = ref("box(12.5,23,15,23,-20,11.7,1);")
+servo = ref("box(12.5,23,15,36,-36,11.7,1);")
 for name, mesh in [("AxleDrive",rear), ("Rigid4WD",place(rigid,angle=180).apply_translation([0,-48,0]))]:
     compare(name,"rear","coupler",mesh,coupler)
     compare(name,"rear","servo_case",mesh,servo)
@@ -120,7 +120,7 @@ for angle in (-22,-11,0,11,22):
     compare("AxleDrive+Rigid","rear_tires","front_tires_"+str(angle),place(tires,48,angle=180),forward)
     compare("Rigid4WD","chassis","front_tires_"+str(angle),rigid,forward)
     compare("Rigid4WD","battery_plate","front_tires_"+str(angle),place(bat,48,angle=180),forward)
-# BFD screw geometry in the articulated front axle. The pads are solid from z=10.2 to 15.65.
+# BFD screw geometry in the articulated front axle. Check the entire underside to the upper face.
 screws = ref("for(s=[-1,1]) translate([s*37,62,8]) cylinder(d=3,h=13);")
 compare("AxleDrive","front","BFD_screws",front,screws)
 compare("AxleDrive","front","BFD",front,place(sensor,-42))

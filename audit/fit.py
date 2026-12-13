@@ -34,20 +34,21 @@ def check(name, mesh, label, *items):
     # All items in each test are disjoint. Zero means no positive volume collision.
     v = sum(mesh.intersection(i, engine="manifold").volume for i in items)
     write([name, label, round(abs(v), 4)])
+    if label != "TPU": assert abs(v) < 0.001, (name,label,v)
 
 
 corners = [(s, y) for s in (-1, 1) for y in (-35, 35)]
-for name in ["frame-direct", "frame-adapter", "pitch0-trial"]:
-    if name == "pitch0-trial":
+for name in ["frame-direct", "frame-adapter", "diagonal-trial"]:
+    if name == "diagonal-trial":
         with tempfile.TemporaryDirectory() as d:
             out = Path(d)/"trial.stl"
             subprocess.run(["openscad", "--hardwarnings", "--export-format", "binstl", "-o", str(out),
-                            "-D", 'part="chassis"', "-D", "removable=true", "-D", "motor_pitch_y=0",
+                            "-D", 'part="chassis"', "-D", "removable=true", "-D", "motor_pitch_y=6",
                             "N20.scad"], stderr=subprocess.PIPE, check=True)
             frame = solid(out, 7)
     else:
         frame = solid(base/(name+".stl"), 7)
-    for offset in [0, 3]:
+    for offset in ([3] if name == "diagonal-trial" else [0]):
         check(name, frame, "8xM1.6_offset_" + str(offset),
               *(bore(52*s, y+t*offset, 30+4.5*t, 1.6, 3*s) for s, y in corners for t in (-1, 1)))
     check(name, frame, "4x3.9_boss", *(bore(52*s, y, 30, 3.9, .6*s) for s, y in corners))
@@ -62,9 +63,6 @@ for name in ["frame-direct", "frame-adapter", "pitch0-trial"]:
     if name == "frame-adapter":
         check(name, frame, "DRV-adapter", solid(base/"dual-drv8833-adapter.stl", 10))
         check(name, frame, "L298-adapter", solid(base/"l298-adapter.stl", 10))
-        check(name, frame, "DRV_straps_trial_lift1.2",
-              *(box(s*10,y,10.2,17,2.5,1) for s in (-1,1) for y in (64,74)))
-        check(name, frame, "L298-adapter_trial_lift4.5", solid(base/"l298-adapter.stl", 14.5))
         for y in (64, 74):
             check(name, frame, "2xDRV_strap_2.5x1_y" + str(y),
                   *(box(s*10,y,9,17,2.5,1) for s in (-1,1)))
@@ -72,12 +70,12 @@ for name in ["frame-direct", "frame-adapter", "pitch0-trial"]:
 # Wheel local x points along the socket flat normal, z is inward.
 wheel = solid(base/"wheel-N20.stl")
 check("wheel",wheel,"TPU",solid("stl/06-shyna-TPU.stl"))
-check("wheel",wheel,"hex_key_radial_D2",bore(9,0,7.2,2,23))
-check("wheel",wheel,"grub_screw_M3x8",bore(1,0,7.2,3,8))
-check("wheel",wheel,"D3_2.5",bore(0,0,6.13,3,3.87,2).difference(box(3,0,6,4,6,5)))
+check("wheel",wheel,"hex_key_radial_D2",bore(9,0,8.05,2,23))
+check("wheel",wheel,"grub_screw_M3x8",bore(1,0,8.05,3,8))
+check("wheel",wheel,"D3_2.5",bore(0,0,6.13,3,5.37,2).difference(box(3,0,6,4,6,6)))
 
-check("wheel",wheel,"D2_tilt15_inside",tm.creation.cylinder(1, sections=48,
-      segment=[[8.5,0,7.2],[32,0,7.2+23.5*np.tan(np.radians(15))]]))
+# 1.6 mm tall heads in 0.8 mm counterbores, spindle-to-inner-face distance 5.4 mm.
+check("wheel",wheel,"M1.6_heads",*(bore(0,t*4.5,10.8,3.2,1.6,2) for t in [-1,1]))
 for name,z in [("frame-direct",13.5), ("frame-adapter",15.9)]:
     frame = solid(base/(name+".stl"), 7)
     check(name,frame,"L298_board_envelope",box(0,69,z,42.5,48.5,1.6))

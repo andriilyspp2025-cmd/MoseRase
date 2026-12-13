@@ -35,8 +35,8 @@ def fill(ax, polygon, color, edge, lw=1):
 
 
 fig = plt.figure(figsize=(12,5.4))
-fig.text(.04,.92,"N20   /   Два місця для примірки перед друком",size=19,weight="bold")
-fig.text(.04,.855,"Перерізи STL у міліметрах    •    рама adapter і пластина двох DRV8833    •    c436372",color=gray)
+fig.text(.04,.92,"N20   /   Моторна стійка та канали для стяжок",size=19,weight="bold")
+fig.text(.04,.855,"Перерізи STL у міліметрах    •    рама adapter і пластина двох DRV8833    •    N20 v2",color=gray)
 a = fig.add_axes([.045,.172,.325,.575])
 b = fig.add_axes([.438,.172,.527,.575])
 a.set(xlim=(-8.7,8.7), ylim=(-8.7,8.7), aspect="equal", xticks=[-6,-3,0,3,6], yticks=[-4.5,0,4.5])
@@ -45,9 +45,9 @@ stand = section("frame-adapter",[1,0,0],[53.5,35,23],[1,2])
 fill(a,stand,"#dce8ef",blue)
 for y in (-4.5,4.5):
     a.plot([-5.7,5.7],[y,y],color=gray,ls=":",lw=.9)
-    a.add_patch(Circle((0,y),.8,fc=red,ec="white",lw=1.2))
-a.annotate("",(-3,6.28),(0,6.28),arrowprops=dict(arrowstyle="<->",color=ink,lw=1.2))
-a.text(-1.5,6.65,"3 мм",fontsize=9,ha="center")
+    a.add_patch(Circle((0,y),.8,fc=teal,ec="white",lw=.7))
+a.annotate("",(4.8,4.5),(4.8,-4.5),arrowprops=dict(arrowstyle="<->",color=ink,lw=1.2))
+a.text(5.8,0,"9 мм",rotation=90,ha="center",va="center",fontsize=10)
 a.text(0,0,"Вал",ha="center",va="center",size=10)
 b.set(xlim=(-29,29),ylim=(54,84),aspect="equal",xticks=[-23,-10,0,10,23],yticks=[59,64,69,74,79])
 b.set_title("Стяжки під пластиною",loc="left",weight="bold",color=ink,pad=12)
@@ -59,13 +59,13 @@ for y in [64,74]:
     for x in [-10,10]:
         strap = sh.box(x-8.5,y-1.25,x+8.5,y+1.25)
         fill(b,strap,"#8bd0c0",teal)
-        fill(b,strap.intersection(frame),red,red)
+        assert strap.intersection(frame).area < 1e-5
 b.text(0,69,"Проміжок між ребрами",va="center",ha="center",fontsize=10)
 for ax in (a,b):
     ax.tick_params(length=3)
-fig.text(.047,.055,"Червоні точки — осі M1,6 з креслення",size=10.4,color=red)
+fig.text(.047,.055,"Отвори M1,6 по вертикалі",size=10.4,color=teal)
 fig.text(.437,.055,"Стяжка 2,5 × 1 мм",size=10.4,color=teal)
-fig.text(.626,.055,"Червоні ділянки — перетин із рамою",size=10.4,color=red)
+fig.text(.626,.055,"Канавки завглибшки 1,45 мм",size=10.4,color=teal)
 fig.savefig(out/"fit.png",dpi=154)
 plt.close(fig)
 

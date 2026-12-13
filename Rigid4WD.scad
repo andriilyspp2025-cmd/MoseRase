@@ -23,8 +23,10 @@ module frame_body() {
         // Join both rear deck towers below their removable battery shelf.
         for(s=[-1,1]) hull() {
             box(7,6,4,s*24,-33,38.5,1);
-            box(13,7,5,0,-16,44,1);
+            box(13,7,4,0,-16,38.5,1);
         }
+        // Stay below the shelf to Y=-22, then step up ahead of it.
+        box(13,6,9,0,-16,39,1);
         box(14,144,5,0,53,44,2);
         for(s=[-1,1]) {
             hull() {

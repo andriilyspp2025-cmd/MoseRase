@@ -18,10 +18,13 @@ def print_jobs():
         ("axle-drive/stl", "AxleDrive", "axle_part", "front rear battery_plate controls_plate coupler"),
         ("rigid-4wd/stl", "Rigid4WD", "part", "bogie chassis"),
         ("fan-kit/stl", "FanKit", "fan_part", "chassis battery_deck pan pan"),
-        ("n20/stl", "N20", "part", "adapter chassis chassis adapter gauge wheel"),
+        ("n20/stl", "N20", "part", "adapter chassis chassis adapter mount_gauge gauge wheel"),
     ]
     for directory, model, selector, settings in parts:
-        paths = sorted(Path(directory).glob("*.stl"))
+        paths = set(Path(directory).glob("*.stl"))
+        if model == "N20":
+            paths.add(Path(directory)/"mount-gauge.stl")
+        paths = sorted(paths)
         assert len(paths) == len(settings.split())
         for path, part in zip(paths, settings.split()):
             options = ["-D", f'{selector}="{part}"']

@@ -45,6 +45,7 @@ def check(group):
     print("Running",group,flush=True)
     if group == "packages":
         run(sys.executable, "audit/packages.py")
+        run(sys.executable, "tools/bundle.py", "--check")
     elif group == "cad":
         for script in ("fit","assemblies","meshes"):
             reproduce(script)

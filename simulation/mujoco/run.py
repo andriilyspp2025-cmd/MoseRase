@@ -33,21 +33,24 @@ def run(controller, case, pwm, narrow, trace, tight=False):
     bend = .07 if case in ("bend", "stuck_center", "narrow_bend", "slip_LF", "slip_left") else 0
     width = .016 if case == "narrow_bend" else .025
     wall_id = model.geom("wall").id
+    wheels = [model.geom(name) for name in ("LF", "LR")]
+    grip = [float(w.friction[0]) for w in wheels]
     drive = np.ones(4)
     event = stop = impact = None
     peak = slip = powered = 0
     result = "timeout"
     for tick in range(1400):
         t = tick * .005
+        # mj_step integrates qpos after computing sites. Refresh before reading BFD.
+        mj.mj_forward(model, data)
         x, y = data.qpos[:2]
         if x >= .35 and event is None:
             event = t
         fault = event is not None
         if case.startswith("slip"):
-            mu = .055 if .35 <= x <= .72 else .85
-            model.geom("LF").friction[0] = mu
-            if case == "slip_left":
-                model.geom("LR").friction[0] = mu
+            for i in range(2 if case == "slip_left" else 1):
+                wx = data.geom_xpos[wheels[i].id, 0]
+                wheels[i].friction[0] = .055 if .35 <= wx <= .72 else grip[i]
         if fault and case in ("weak_LF", "dead_LF"):
             drive[0] = .5 if case == "weak_LF" else 0
         mask = 0
@@ -68,11 +71,12 @@ def run(controller, case, pwm, narrow, trace, tight=False):
                 result = "line_stop" if lost else "switch_stop"
                 left.value = right.value = 0
         duty = np.repeat([left.value, right.value], 2) / 255 * drive
-        error = abs(y - stripe(x, bend)[0])
+        local, slope = stripe(x, bend)
+        error = abs(y - local) / hypot(1, slope)
         peak = max(peak, error)
         speed = data.qvel[0] * data.xmat[1,0] + data.qvel[1] * data.xmat[1,3]
         slip_lf = .03 * data.qvel[6] - (speed - .0624 * data.qvel[5])
-        if .35 <= x <= .72:
+        if .35 <= data.geom_xpos[wheels[0].id, 0] <= .72:
             slip = max(slip, abs(slip_lf))
         if trace is not None:
             trace.writerow([case, round(t, 3), round(x,5), round(y,5), mask,

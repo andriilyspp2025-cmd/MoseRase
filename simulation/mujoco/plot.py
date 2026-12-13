@@ -23,7 +23,10 @@ axes[0].legend(ncol=2,fontsize=9)
 axes[1].set(xlabel='Час, с',ylabel='Різниця швидкостей, м/с',title='Ковзання переднього лівого колеса вздовж шасі')
 for case,label,color in [('wall','Лінію видно','#9a305f'),('wall_blind','BFD втратив лінію','#c35e00'),
                          ('wall_switch','Ідеальний кінцевик','#007d72')]:
-    axes[2].step(1000*(series(case,'t_s')-1.061),series(case,'left'),where='post',label=label,color=color,lw=2)
+    with (root / "runs.csv").open() as stream:
+        hit = next(float(row["impact_s"]) for row in csv.DictReader(stream)
+                   if row["case"] == case and row["pwm"] == "153" and row["narrow"] == "0")
+    axes[2].step(1000*(series(case,'t_s')-hit),series(case,'left'),where='post',label=label,color=color,lw=2)
 axes[2].axvline(0,ls='--',color='#536173')
 axes[2].set(xlim=(-35,250),ylim=(-10,210),xlabel='Час від удару, мс',ylabel='ШІМ лівого борту',title='Команда на мотори після зіткнення')
 axes[2].legend(ncol=3,fontsize=9)

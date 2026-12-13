@@ -22,9 +22,9 @@ wheel_face = 62.3;
 plate_z = 43;
 plate_t = 3.2;
 panel_ys = [-15,43];
-servo_axis = [-23,-23];
+servo_axis = [-36,-7];
 horn_r = 11;
-link_l = 37;
+link_l = 32;
 link_z = 35;
 front_eye = [-12,14];
 
@@ -47,7 +47,7 @@ module axle_floor(is_front) {
                     rr(15,14,3,-12,-34);
                 }
                 for (s=[-1,1]) hull() {
-                    rr(12,12,3,s*37,62);
+                    rr(12,10,3,s*32,51);
                     rr(12,12,3,s*24,40);
                 }
             } else {
@@ -56,7 +56,7 @@ module axle_floor(is_front) {
                     rr(26,10,3,0,-13);
                 }
                 hull() {
-                    rr(12,13,3,23,-34);
+                    rr(15,44,3,36,-36);
                     rr(14,13,3,24,-12);
                 }
             }
@@ -90,7 +90,7 @@ module servo_shelf() {
         union() {
             box(20,41,3.2,23,-20,24,3);
             for (y=[-5,-35])
-                box(13,8,14,23,y,floor_top-e,1.7);
+                box(13,6,14,23,y,floor_top-e,1.7);
         }
         box(13.5,24,3.2+2*e,23,-20,24-e,1);
         plate_at(24-e,3.2+2*e)
@@ -110,13 +110,18 @@ module axle_frame(is_front) {
                 box(8,9,plate_z-floor_top+e,s*24,y,floor_top-e,1.5);
             if (is_front) {
                 box(9,10,23.3+e,-12,-34,floor_top-e,1.6);
-                for (s=[-1,1])
-                    box(10,12,5.45+e,s*37,62,floor_top-e,2);
+                for (s=[-1,1]) {
+                    box(10,8,5.45+e,s*32,51,floor_top-e,2);
+                    hull() {
+                        box(10,8,3.2+e,s*32,51,15.65-e,2);
+                        box(10,12,3.2+e,s*37,62,15.65-e,2);
+                    }
+                }
                 hull() for (s=[-1,1])
                     box(10,12,3.2+e,s*37,62,15.65-e,2);
             } else {
                 pivot_top();
-                servo_shelf();
+                translate([13,-16,0]) servo_shelf();
             }
         }
         for (s=[-1,1], y=panel_ys)
@@ -124,7 +129,7 @@ module axle_frame(is_front) {
         if (is_front) {
             translate([-12,-34,26.5]) cylinder(d=2.6,h=7.1);
             for (s=[-1,1])
-                translate([s*37,62,15.65-e]) cylinder(d=3.4,h=3.2+2*e);
+                translate([s*37,62,15.65-2*e]) cylinder(d=3.4,h=3.2+3*e);
         }
     }
 }
@@ -221,9 +226,9 @@ module steering_reference(angle) {
                  acos((dist*dist+horn_r*horn_r-link_l*link_l)/(2*dist*horn_r));
     horn_end = servo_axis+horn_r*[cos(horn_angle),sin(horn_angle)];
     color("#aab4be") translate([0,0,5.5]) cylinder(d=5,h=13.5);
-    color("#435063") box(12.5,23,15,servo_axis.x,-28,11.7,1);
-    color("#536681") box(12.5,32,2.2,servo_axis.x,-28,27.2,1.2);
-    color("#435063") box(12.5,23,3,servo_axis.x,-28,29.4,1);
+    color("#435063") box(12.5,23,15,servo_axis.x,servo_axis.y-5,11.7,1);
+    color("#536681") box(12.5,32,2.2,servo_axis.x,servo_axis.y-5,27.2,1.2);
+    color("#435063") box(12.5,23,3,servo_axis.x,servo_axis.y-5,29.4,1);
     color("#d4d9dd") translate([servo_axis.x,servo_axis.y,32.3])
         cylinder(d=5,h=3.8);
     color("#d4d9dd") rod_between(servo_axis,horn_end,link_z,4);
